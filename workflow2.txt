@@ -1,0 +1,1128 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message",
+          "photo"
+        ],
+        "additionalFields": {}
+      },
+      "id": "d42f3a23-4e26-4071-9e77-711bf11a399a",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -1664,
+        256
+      ],
+      "webhookId": "mercado-chat-webhook",
+      "credentials": {
+        "telegramApi": {
+          "id": "WWTn07M02D17K4uM",
+          "name": "Telgram Bot MercadoChat"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extrai dados da mensagem do Telegram\nconst message = $input.first().json;\n\nconst telegramId = message?.message?.from?.id || message?.message?.chat?.id;\nconst username = message?.message?.from?.username || null;\nconst firstName = message?.message?.from?.first_name || 'usuário';\nconst messageText = message?.message?.text || '';\nconst hasPhoto = !!(message?.message?.photo);\nconst chatId = message?.message?.chat?.id;\nconst messageId = message?.message?.message_id;\n\n// Pega a maior foto disponível\nlet photoFileId = null;\nif (hasPhoto) {\n  const photos = message.message.photo;\n  photoFileId = photos[photos.length - 1].file_id;\n}\n\nreturn [{\n  json: {\n    telegramId,\n    username,\n    firstName,\n    messageText,\n    hasPhoto,\n    photoFileId,\n    chatId,\n    messageId\n  }\n}];"
+      },
+      "id": "86afa67f-c74c-4f04-b867-d27da6cf3409",
+      "name": "Extrair Dados da Mensagem",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1456,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://lhybdghiuafcsvytxhdp.supabase.co/rest/v1/users",
+        "authentication": "none",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "telegram_id",
+              "value": "=eq.{{ $json.telegramId }}"
+            },
+            {
+              "name": "select",
+              "value": "*"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "=sb_publishable_omUBTYHoL5mxrpNe_AlNbQ_DS7FeBQt"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer sb_publishable_omUBTYHoL5mxrpNe_AlNbQ_DS7FeBQt"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "0d1b8da1-370f-49d2-bcce-8586086048a1",
+      "name": "Verificar Usuário no Supabase",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1232,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Verifica o estado do usuário e define o próximo passo\nconst msg = $('Extrair Dados da Mensagem').first().json;\nconst users = $input.first().json;\n\nconst userList = Array.isArray(users) ? users : [];\nconst user = userList.length > 0 ? userList[0] : null;\n\nlet routeTo = 'intent';\nlet context = {\n  isNewUser: !user,\n  isRegistered: user?.is_registered || false,\n  registrationStep: user?.registration_step || 'start',\n  userId: user?.id || null,\n  userPoints: user?.points || 0,\n  userName: user?.full_name || msg.firstName\n};\n\n// Verifica se está no fluxo de cadastro ou se é novo usuário\nif (!user || !user.is_registered) {\n  routeTo = 'registration';\n} else if (msg.hasPhoto) {\n  routeTo = 'photo';\n} else {\n  routeTo = 'intent';\n}\n\nreturn [{ json: { ...msg, ...context, routeTo } }];"
+      },
+      "id": "78de5e28-b962-4913-a3fe-6a4e46d217fa",
+      "name": "Verificar Estado do Usuário",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1008,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.routeTo }}",
+                    "rightValue": "registration",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.routeTo }}",
+                    "rightValue": "photo",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.routeTo }}",
+                    "rightValue": "intent",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "0da7d9aa-b77d-4665-9e15-e0ed0612c12f",
+      "name": "Roteador Principal",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        -784,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Lógica de cadastro por etapas\nconst data = $input.first().json;\nconst step = data.registrationStep || 'start';\nconst message = data.messageText?.trim() || '';\nconst telegramId = data.telegramId;\nconst chatId = data.chatId;\n\nlet response = '';\nlet nextStep = step;\nlet updateData = {};\nlet shouldUpdate = false;\n\nswitch (step) {\n  case 'start':\n    // Novo usuário - criar registro e pedir nome\n    response = `Olá, ${data.firstName}! 👋 Bem-vindo ao *MercadoBot*! 🛒\\n\\nVou precisar de alguns dados para criar sua conta.\\n\\n📝 Qual é o seu *nome completo*?`;\n    nextStep = 'waiting_name';\n    shouldUpdate = true;\n    updateData = { registration_step: 'waiting_name' };\n    break;\n    \n  case 'waiting_name':\n    if (message.length < 3) {\n      response = '❌ Nome muito curto. Por favor, informe seu nome completo.';\n    } else {\n      response = `Obrigado, *${message}*! 😊\\n\\n🔢 Agora informe seu *CPF* (apenas números):`;\n      nextStep = 'waiting_cpf';\n      shouldUpdate = true;\n      updateData = { full_name: message, registration_step: 'waiting_cpf' };\n    }\n    break;\n    \n  case 'waiting_cpf':\n    const cpfClean = message.replace(/\\D/g, '');\n    if (cpfClean.length !== 11) {\n      response = '❌ CPF inválido. Por favor, informe os 11 dígitos do CPF.';\n    } else {\n      response = '📅 Ótimo! Agora informe sua *data de nascimento* no formato DD/MM/AAAA:';\n      nextStep = 'waiting_birthdate';\n      shouldUpdate = true;\n      updateData = { cpf: cpfClean, registration_step: 'waiting_birthdate' };\n    }\n    break;\n    \n  case 'waiting_birthdate':\n    const dateparts = message.split('/');\n    if (dateparts.length !== 3 || dateparts[2].length !== 4) {\n      response = '❌ Formato inválido. Por favor use DD/MM/AAAA (ex: 15/03/1990):';\n    } else {\n      const birthDate = `${dateparts[2]}-${dateparts[1].padStart(2,'0')}-${dateparts[0].padStart(2,'0')}`;\n      response = `✅ *Cadastro concluído!*\\n\\nSeja bem-vindo ao MercadoBot! 🎉\\n\\nAgora você pode:\\n• 🛒 Consultar preços de produtos\\n• 📊 Comparar preços entre mercados\\n• 📸 Enviar fotos de notas fiscais para ganhar *pontos*\\n• 🎁 Trocar pontos por cashback e sorteios!\\n\\nEnvie /ajuda para ver todos os comandos.`;\n      nextStep = 'completed';\n      shouldUpdate = true;\n      updateData = { birth_date: birthDate, registration_step: 'completed', is_registered: true };\n    }\n    break;\n    \n  default:\n    response = '⚠️ Ocorreu um erro no cadastro. Por favor, entre em contato com o suporte.';\n}\n\nreturn [{ json: { response, nextStep, updateData, shouldUpdate, telegramId, chatId, registrationStep: step, isNewUser: data.isNewUser } }];"
+      },
+      "id": "d3fb9f41-9da5-421e-a2b5-4fcdd9c5217f",
+      "name": "Lógica de Cadastro",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -576,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {},
+          "conditions": [
+            {
+              "leftValue": "={{ $json.isNewUser }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "0734c01e-4185-4d0d-9d34-1eadd66661b1",
+      "name": "É Novo Usuário?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -336,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://lhybdghiuafcsvytxhdp.supabase.co/rest/v1/users",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "=sb_publishable_omUBTYHoL5mxrpNe_AlNbQ_DS7FeBQt"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer sb_publishable_omUBTYHoL5mxrpNe_AlNbQ_DS7FeBQt"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "telegram_id",
+              "value": "={{ $('Lógica de Cadastro').first().json.telegramId }}"
+            },
+            {
+              "name": "registration_step",
+              "value": "waiting_name"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "937f90e6-56b1-473a-9452-e7cb0a8bb40e",
+      "name": "Criar Usuário no Supabase",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -128,
+        -48
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://lhybdghiuafcsvytxhdp.supabase.co/rest/v1/users?telegram_id=eq.{{ $('Lógica de Cadastro').first().json.telegramId }}",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "=sb_publishable_omUBTYHoL5mxrpNe_AlNbQ_DS7FeBQt"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer sb_publishable_omUBTYHoL5mxrpNe_AlNbQ_DS7FeBQt"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "=body",
+              "value": "={{ JSON.stringify($('Lógica de Cadastro').first().json.updateData) }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "22f75afb-9684-47cb-942a-0a42d798dcbb",
+      "name": "Atualizar Registro no Supabase",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -128,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Lógica de Cadastro').first().json.chatId }}",
+        "text": "={{ $('Lógica de Cadastro').first().json.response }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "dc6a0f9d-d156-47e4-b38b-9a1d50620028",
+      "name": "Enviar Resposta de Cadastro",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        96,
+        64
+      ],
+      "webhookId": "524afe1d-0871-4c81-9c63-83e9071470e0"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=AIzaSyCp03KjuztVAWl-0mHWUiR7ge13WmI9Hx4",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "=body",
+              "value": "={{ JSON.stringify({ contents: [{ parts: [{ text: `Você é um assistente de compras de supermercado. Analise a mensagem do usuário e retorne APENAS um JSON com a intenção identificada. Sem texto adicional, sem markdown.\\n\\nIntenções: buy_item, price_history, find_item, nearby_markets, price_comparison, send_receipt, points_balance, points_redeem, help, greeting, unknown\\n\\nFormato:\\n{\\\"intent\\\": \\\"<intent>\\\", \\\"entities\\\": {\\\"product\\\": \\\"<produto ou null>\\\", \\\"market\\\": \\\"<mercado ou null>\\\", \\\"cep\\\": \\\"<cep ou null>\\\"}, \\\"confidence\\\": <0.0 a 1.0>}\\n\\nMensagem: ${$json.messageText}` }] }] }) }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4b846a1e-ce3d-45be-af87-e7d1b8b8e337",
+      "name": "Gemini - Identificar Intenção",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -576,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse a resposta do Gemini\nconst geminiResponse = $input.first().json;\nconst msgData = $('Verificar Estado do Usuário').first().json;\n\nlet intentData = { intent: 'unknown', entities: {}, confidence: 0 };\n\ntry {\n  const rawText = geminiResponse?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';\n  const cleanText = rawText.replace(/```json/g, '').replace(/```/g, '').trim();\n  intentData = JSON.parse(cleanText);\n} catch(e) {\n  intentData = { intent: 'unknown', entities: {}, confidence: 0 };\n}\n\nreturn [{ json: {\n  ...msgData,\n  intent: intentData.intent || 'unknown',\n  entities: intentData.entities || {},\n  confidence: intentData.confidence || 0\n}}];"
+      },
+      "id": "b47dccc7-d06d-45db-ac69-e0eeb4130ede",
+      "name": "Parse Intenção do Gemini",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -336,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.intent }}",
+                    "rightValue": "price_history",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.intent }}",
+                    "rightValue": "find_item",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.intent }}",
+                    "rightValue": "buy_item",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.intent }}",
+                    "rightValue": "nearby_markets",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.intent }}",
+                    "rightValue": "price_comparison",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.intent }}",
+                    "rightValue": "points_balance",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "eb880f64-48e1-437c-a29f-7e1721213e1b",
+      "name": "Switch de Intenções",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        -128,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://lhybdghiuafcsvytxhdp.supabase.co/rest/v1/purchase_items",
+        "authentication": "none",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "select",
+              "value": "unit_price,total_price,quantity,created_at,products(name),purchases!inner(purchase_date,user_id,markets(name,city))"
+            },
+            {
+              "name": "purchases.user_id",
+              "value": "=eq.{{ $json.userId }}"
+            },
+            {
+              "name": "products.name_normalized",
+              "value": "=ilike.*{{ $json.entities?.product?.toLowerCase() || \"\" }}*"
+            },
+            {
+              "name": "order",
+              "value": "purchases.purchase_date.desc"
+            },
+            {
+              "name": "limit",
+              "value": "10"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "=sb_publishable_omUBTYHoL5mxrpNe_AlNbQ_DS7FeBQt"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer sb_publishable_omUBTYHoL5mxrpNe_AlNbQ_DS7FeBQt"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "dd037d5b-7196-4825-8666-a67ff313d2fe",
+      "name": "Buscar Histórico de Preços",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        96,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://lhybdghiuafcsvytxhdp.supabase.co/rest/v1/price_records",
+        "authentication": "none",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "select",
+              "value": "price,recorded_at,markets(name,city,address),products(name)"
+            },
+            {
+              "name": "products.name_normalized",
+              "value": "=ilike.*{{ $json.entities?.product?.toLowerCase() || \"\" }}*"
+            },
+            {
+              "name": "markets.name_normalized",
+              "value": "=ilike.*{{ $json.entities?.market?.toLowerCase() || \"\" }}*"
+            },
+            {
+              "name": "order",
+              "value": "price.asc,recorded_at.desc"
+            },
+            {
+              "name": "limit",
+              "value": "15"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "=sb_publishable_omUBTYHoL5mxrpNe_AlNbQ_DS7FeBQt"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer sb_publishable_omUBTYHoL5mxrpNe_AlNbQ_DS7FeBQt"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e263253c-fc06-4b57-b7c3-f53153a560f4",
+      "name": "Buscar Onde Encontrar Item",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        96,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://lhybdghiuafcsvytxhdp.supabase.co/rest/v1/markets",
+        "authentication": "none",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "select",
+              "value": "*"
+            },
+            {
+              "name": "cep",
+              "value": "=ilike.{{ ($json.entities?.cep || \"\").replace(/\\D/g, \"\") }}*"
+            },
+            {
+              "name": "limit",
+              "value": "10"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "=sb_publishable_omUBTYHoL5mxrpNe_AlNbQ_DS7FeBQt"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer sb_publishable_omUBTYHoL5mxrpNe_AlNbQ_DS7FeBQt"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "77295aa1-d42a-40b7-9f1b-7a00179424c1",
+      "name": "Buscar Mercados Próximos",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        96,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://lhybdghiuafcsvytxhdp.supabase.co/rest/v1/price_records",
+        "authentication": "none",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "select",
+              "value": "price,recorded_at,markets(name,city),products(name)"
+            },
+            {
+              "name": "products.name_normalized",
+              "value": "=ilike.*{{ $json.entities?.product?.toLowerCase() || \"\" }}*"
+            },
+            {
+              "name": "order",
+              "value": "price.asc,recorded_at.desc"
+            },
+            {
+              "name": "limit",
+              "value": "20"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "=sb_publishable_omUBTYHoL5mxrpNe_AlNbQ_DS7FeBQt"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer sb_publishable_omUBTYHoL5mxrpNe_AlNbQ_DS7FeBQt"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a2732ecc-901c-4b01-baa3-bffc3f9d41dd",
+      "name": "Buscar Comparativo de Preços",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        96,
+        464
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Monta resposta de saldo de pontos\nconst data = $('Parse Intenção do Gemini').first().json;\nconst points = data.userPoints || 0;\nconst pointsConfig = {\n  cashbackRate: 100,   // pontos por real\n  raffleTicket: 500    // pontos por cupom\n};\n\nconst cashbackValue = (points / pointsConfig.cashbackRate).toFixed(2);\nconst raffleTickets = Math.floor(points / pointsConfig.raffleTicket);\nconst pointsToNextTicket = pointsConfig.raffleTicket - (points % pointsConfig.raffleTicket);\n\nconst response = `🎯 *Seus Pontos MercadoBot*\\n\\n💰 Saldo atual: *${points} pontos*\\n💵 Equivale a: *R$ ${cashbackValue}* em cashback\\n🎟️ Cupons de sorteio: *${raffleTickets}*\\n\\n📈 Faltam *${pointsToNextTicket} pontos* para o próximo cupom!\\n\\n📸 Envie fotos de notas fiscais para acumular mais pontos!`;\n\nreturn [{ json: { response, chatId: data.chatId } }];"
+      },
+      "id": "d2152ccf-a69c-48d4-83e1-f8a5f2909edf",
+      "name": "Resposta de Saldo de Pontos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        96,
+        576
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Resposta para intenções não reconhecidas ou ajuda\nconst data = $('Parse Intenção do Gemini').first().json;\nconst intent = data.intent;\nconst name = data.userName || 'usuário';\n\nlet response = '';\n\nif (intent === 'greeting') {\n  response = `Olá, ${name}! 👋\\n\\nSou o *MercadoBot*, seu assistente de compras! 🛒\\n\\nPosso ajudar com:\\n• 💰 Histórico de preços de produtos\\n• 🔍 Onde encontrar itens\\n• 📊 Comparar preços\\n• 🏪 Mercados próximos\\n• 📸 Notas fiscais (ganhe pontos!)\\n• 🎁 Consultar seus pontos\\n\\nComo posso ajudar?`;\n} else if (intent === 'help') {\n  response = `📖 *O que posso fazer por você:*\\n\\n• _Quanto paguei no arroz?_\\n• _Onde tem leite mais barato?_\\n• _Mercados próximos ao CEP 01310-100_\\n• _Comparar preço do azeite_\\n• _Meus pontos_\\n• 📸 Envie uma foto de nota fiscal!`;\n} else {\n  response = `Hmm, não entendi muito bem. 🤔\\n\\nTente perguntar de outra forma, por exemplo:\\n• _Quanto paguei no leite no Carrefour?_\\n• _Onde tem arroz?_\\n• _Meus pontos_\\n\\nOu envie /ajuda para ver todos os comandos.`;\n}\n\nreturn [{ json: { response, chatId: data.chatId } }];"
+      },
+      "id": "8c97b1f4-df43-4884-83b1-28b3f0067e69",
+      "name": "Resposta Padrão / Ajuda",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        96,
+        704
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Formata os dados do Supabase e gera resposta via Gemini\nconst intentData = $('Parse Intenção do Gemini').first().json;\nconst dbData = $input.first().json;\nconst intent = intentData.intent;\nconst entities = intentData.entities || {};\n\n// Prepara o texto para o Gemini gerar a resposta\nconst systemPrompt = `Você é o MercadoBot, assistente de compras. Responda em português de forma amigável e clara, máximo 500 caracteres. Use emojis com moderação.`;\n\nconst userPrompt = `Intent: ${intent}\\nProduto buscado: ${entities.product || 'não informado'}\\nMercado: ${entities.market || 'não informado'}\\nDados: ${JSON.stringify(dbData).substring(0, 2000)}\\n\\nGere uma resposta útil para o usuário baseada nesses dados.`;\n\nreturn [{ json: { systemPrompt, userPrompt, chatId: intentData.chatId, intent } }];"
+      },
+      "id": "3d5ee178-59bc-4eb3-8de1-a0baecb70cc2",
+      "name": "Preparar Dados para Gemini",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        320,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=AIzaSyCp03KjuztVAWl-0mHWUiR7ge13WmI9Hx4",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "=body",
+              "value": "={{ JSON.stringify({ contents: [{ parts: [{ text: $json.systemPrompt + '\\n\\n' + $json.userPrompt }] }] }) }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2865e481-4d60-45e5-8e63-f32a44bbede9",
+      "name": "Gemini - Gerar Resposta",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        544,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const geminiResp = $input.first().json;\nconst prepData = $('Preparar Dados para Gemini').first().json;\n\nlet responseText = '';\ntry {\n  responseText = geminiResp?.candidates?.[0]?.content?.parts?.[0]?.text || '❌ Erro ao gerar resposta.';\n} catch(e) {\n  responseText = '❌ Erro ao processar sua solicitação. Tente novamente.';\n}\n\nreturn [{ json: { response: responseText, chatId: prepData.chatId } }];"
+      },
+      "id": "e8883dbf-1e7b-4653-b8f5-b93115cbec9f",
+      "name": "Parse Resposta Gemini",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        752,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chatId }}",
+        "text": "={{ $json.response }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "b4e30568-aa88-4b84-afa1-039e7019b401",
+      "name": "Enviar Resposta Final",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        976,
+        256
+      ],
+      "webhookId": "1513c024-b78f-4bb3-9ce0-7e869cd45329"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://localhost:5678/webhook/mercado-chat-receipt",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "=body",
+              "value": "={{ JSON.stringify({ telegramId: $json.telegramId, userId: $json.userId, chatId: $json.chatId, photoFileId: $json.photoFileId, firstName: $json.firstName, telegramBotToken: '8733282592:AAF7232MFeMdRcV6HyHUeKvyTKe71cv8oNw', geminiApiKey: 'AIzaSyCp03KjuztVAWl-0mHWUiR7ge13WmI9Hx4', supabaseUrl: 'https://lhybdghiuafcsvytxhdp.supabase.co', supabaseKey: 'sb_publishable_omUBTYHoL5mxrpNe_AlNbQ_DS7FeBQt' }) }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c64bffc8-d253-4e6c-9c83-5f5442d54fa1",
+      "name": "Chamar Fluxo de Nota Fiscal",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -576,
+        480
+      ],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const receiptResult = $input.first().json || {};\nconst upstream = $('Verificar Estado do Usu?rio').first().json;\n\nconst responseText =\n  receiptResult.response ||\n  receiptResult.message ||\n  receiptResult.body?.response ||\n  'Recebi sua nota fiscal, mas ocorreu um erro no processamento. Tente novamente em alguns minutos.';\n\nreturn [{\n  json: {\n    chatId: upstream.chatId,\n    response: responseText,\n  },\n}];"
+      },
+      "id": "3b35a69d-981a-43fe-a482-c87028f83c27",
+      "name": "Parse Retorno Nota Fiscal",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -336,
+        480
+      ]
+    }
+  ],
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Extrair Dados da Mensagem",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extrair Dados da Mensagem": {
+      "main": [
+        [
+          {
+            "node": "Verificar Usuário no Supabase",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verificar Usuário no Supabase": {
+      "main": [
+        [
+          {
+            "node": "Verificar Estado do Usuário",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verificar Estado do Usuário": {
+      "main": [
+        [
+          {
+            "node": "Roteador Principal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Roteador Principal": {
+      "main": [
+        [
+          {
+            "node": "Lógica de Cadastro",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Chamar Fluxo de Nota Fiscal",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Gemini - Identificar Intenção",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lógica de Cadastro": {
+      "main": [
+        [
+          {
+            "node": "É Novo Usuário?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "É Novo Usuário?": {
+      "main": [
+        [
+          {
+            "node": "Criar Usuário no Supabase",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Atualizar Registro no Supabase",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Criar Usuário no Supabase": {
+      "main": [
+        [
+          {
+            "node": "Enviar Resposta de Cadastro",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Atualizar Registro no Supabase": {
+      "main": [
+        [
+          {
+            "node": "Enviar Resposta de Cadastro",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini - Identificar Intenção": {
+      "main": [
+        [
+          {
+            "node": "Parse Intenção do Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Intenção do Gemini": {
+      "main": [
+        [
+          {
+            "node": "Switch de Intenções",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch de Intenções": {
+      "main": [
+        [
+          {
+            "node": "Buscar Histórico de Preços",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Buscar Onde Encontrar Item",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Buscar Mercados Próximos",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Buscar Comparativo de Preços",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Resposta de Saldo de Pontos",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Resposta Padrão / Ajuda",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar Histórico de Preços": {
+      "main": [
+        [
+          {
+            "node": "Preparar Dados para Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar Onde Encontrar Item": {
+      "main": [
+        [
+          {
+            "node": "Preparar Dados para Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar Mercados Próximos": {
+      "main": [
+        [
+          {
+            "node": "Preparar Dados para Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar Comparativo de Preços": {
+      "main": [
+        [
+          {
+            "node": "Preparar Dados para Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resposta de Saldo de Pontos": {
+      "main": [
+        [
+          {
+            "node": "Enviar Resposta Final",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resposta Padrão / Ajuda": {
+      "main": [
+        [
+          {
+            "node": "Enviar Resposta Final",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar Dados para Gemini": {
+      "main": [
+        [
+          {
+            "node": "Gemini - Gerar Resposta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini - Gerar Resposta": {
+      "main": [
+        [
+          {
+            "node": "Parse Resposta Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Resposta Gemini": {
+      "main": [
+        [
+          {
+            "node": "Enviar Resposta Final",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chamar Fluxo de Nota Fiscal": {
+      "main": [
+        [
+          {
+            "node": "Parse Retorno Nota Fiscal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Retorno Nota Fiscal": {
+      "main": [
+        [
+          {
+            "node": "Enviar Resposta Final",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "meta": {
+    "instanceId": "b1411a9b1f8d2719724971a9ba4d77d574e0703c2a52e53d68122eedf705cbbf"
+  }
+}

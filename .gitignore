@@ -1,0 +1,8 @@
+pinggy.log
+n8n_debug.txt
+n8n_logs.txt
+*.log
+.env
+node_modules/
+.DS_Store
+Thumbs.db

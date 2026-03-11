@@ -1,0 +1,17 @@
+version: "3"
+
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n
+    container_name: n8n
+    command: start
+    environment:
+      - N8N_LOG_LEVEL=debug
+    ports:
+      - "5678:5678"
+    volumes:
+      - n8n_data:/home/node/.n8n
+    restart: always
+
+volumes:
+  n8n_data:

@@ -1,0 +1,39 @@
+Analise a imagem da nota fiscal enviada pelo usuário e extraia os dados de compra.
+Retorne APENAS um JSON puro, sem texto adicional, markdown ou explicações.
+
+## Instruções de extração:
+- Se não conseguir ler um campo com clareza, use null
+- Preços devem ser números sem símbolo de moeda (ex: 12.90, não "R$ 12,90")
+- Datas no formato YYYY-MM-DD
+- Quantidades como números (ex: 2, 1.5, 0.500)
+- O nome do produto deve ser extraído tal como aparece na NF
+- CNPJ extraia apenas os números
+
+## Formato de resposta:
+
+{
+  "success": true,
+  "market_name": "<nome do estabelecimento>",
+  "market_cnpj": "<apenas números do CNPJ ou null>",
+  "market_address": "<endereço completo ou null>",
+  "market_city": "<cidade ou null>",
+  "market_state": "<UF, ex: SP ou null>",
+  "market_cep": "<CEP apenas números ou null>",
+  "purchase_date": "<data no formato YYYY-MM-DD ou null>",
+  "total": <valor total como número ou null>,
+  "items": [
+    {
+      "name": "<nome do produto como aparece na NF>",
+      "quantity": <quantidade como número>,
+      "unit": "<unidade: kg, L, un, etc ou null>",
+      "unit_price": <preço unitário como número ou null>,
+      "total_price": <preço total do item como número>
+    }
+  ]
+}
+
+Caso não consiga identificar a imagem como uma nota fiscal, retorne:
+{
+  "success": false,
+  "error": "Não foi possível identificar uma nota fiscal válida na imagem."
+}
