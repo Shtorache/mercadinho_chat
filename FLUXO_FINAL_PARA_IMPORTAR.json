@@ -1,0 +1,1235 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "interval": 60,
+        "unit": "seconds"
+      },
+      "id": "Interval Trigger",
+      "name": "Interval Trigger",
+      "type": "n8n-nodes-base.interval",
+      "typeVersion": 1,
+      "position": [
+        -2800,
+        1040
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.telegram.org/bot8733282592:AAF7232MFeMdRcV6HyHUeKvyTKe71cv8oNw/getUpdates",
+        "authentication": "none",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "limit",
+              "value": "100"
+            },
+            {
+              "name": "allowed_updates",
+              "value": "[\"message\", \"edited_message\", \"callback_query\"]"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "telegram-getter",
+      "name": "Buscar Novas Mensagens",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -2600,
+        1040
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Garante que nao processamos a mesma mensagem duas vezes\nconst staticData = $getWorkflowStaticData('global');\nconst lastUpdateId = staticData.lastUpdateId || 0;\nconst response = $input.first().json;\nconst updates = response.result || [];\n\nconst newUpdates = updates.filter(u => u && u.update_id > lastUpdateId);\n\nif (newUpdates.length > 0) {\n  const maxId = Math.max(...newUpdates.map(u => u.update_id));\n  staticData.lastUpdateId = maxId;\n}\n\nreturn newUpdates.map(u => ({\n  json: {\n    message: u.message || u.edited_message || u.callback_query?.message\n  }\n}));"
+      },
+      "id": "deduplicator",
+      "name": "Deduplicador e Filtro",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2400,
+        1040
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const message = $input.first().json.message;\nconst telegramId = message?.from?.id || message?.chat?.id;\nconst username = message?.from?.username || null;\nconst firstName = message?.from?.first_name || 'usuário';\nconst messageText = message?.text || '';\nconst hasPhoto = !!(message?.photo);\nconst chatId = message?.chat?.id || telegramId;\nconst messageId = message?.message_id;\n\nlet photoFileId = null;\nif (hasPhoto) {\n  const photos = message.photo;\n  photoFileId = photos[photos.length - 1].file_id;\n}\n\nreturn [{\n  json: {\n    telegramId,\n    username,\n    firstName,\n    messageText,\n    hasPhoto,\n    photoFileId,\n    chatId,\n    messageId\n  }\n}];"
+      },
+      "id": "5cdacf30-a15a-4547-9fe1-992941c3531d",
+      "name": "Extrair Dados da Mensagem",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2200,
+        1040
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://lhybdghiuafcsvytxhdp.supabase.co/rest/v1/users",
+        "authentication": "none",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "telegram_id",
+              "value": "=eq.{{ $json.telegramId }}"
+            },
+            {
+              "name": "select",
+              "value": "*"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxoeWJkZ2hpdWFmY3N2eXR4aGRwIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3Mjk4MDk0MSwiZXhwIjoyMDg4NTU2OTQxfQ.Pc4APIr9i93fZAP1wkSdieSsT1QDq3EmvDyBN_p7mJI"
+            },
+            {
+              "name": "Authorization",
+              "value": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxoeWJkZ2hpdWFmY3N2eXR4aGRwIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3Mjk4MDk0MSwiZXhwIjoyMDg4NTU2OTQxfQ.Pc4APIr9i93fZAP1wkSdieSsT1QDq3EmvDyBN_p7mJI"
+            }
+          ]
+        }
+      },
+      "alwaysOutputData": true,
+      "id": "33fd317e-ef7d-4fcf-9494-a9910512e2b0",
+      "name": "Verificar Usuário no Supabase",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -2000,
+        1040
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const msg = $('Extrair Dados da Mensagem').first().json;\nconst users = $input.first().json;\nconst user = Array.isArray(users) && users.length > 0 ? users[0] : null;\n\n// Fallback UUID para evitar erro de sintaxe no Supabase quando o user nao existe\nconst dummyUUID = '00000000-0000-0000-0000-000000000000';\n\nlet routeTo = 'intent';\nlet context = {\n  isNewUser: !user,\n  isRegistered: user?.is_registered || false,\n  registrationStep: user?.registration_step || 'start',\n  userId: user?.id || dummyUUID,\n  userPoints: user?.points || 0,\n  userName: user?.full_name || msg.firstName\n};\n\nif (!user || !user.is_registered) {\n  routeTo = 'registration';\n} else if (msg.hasPhoto) {\n  routeTo = 'photo';\n} else {\n  routeTo = 'intent';\n}\n\nreturn [{ json: { ...msg, ...context, routeTo } }];"
+      },
+      "id": "980a14b6-4d57-4e0c-88d3-bf0e9e8aae1e",
+      "name": "Verificar Estado do Usuário",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1800,
+        1040
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://lhybdghiuafcsvytxhdp.supabase.co/rest/v1/chat_history",
+        "authentication": "none",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "user_id",
+              "value": "=eq.{{ $json.userId }}"
+            },
+            {
+              "name": "select",
+              "value": "role,content"
+            },
+            {
+              "name": "order",
+              "value": "created_at.desc"
+            },
+            {
+              "name": "limit",
+              "value": "10"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxoeWJkZ2hpdWFmY3N2eXR4aGRwIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3Mjk4MDk0MSwiZXhwIjoyMDg4NTU2OTQxfQ.Pc4APIr9i93fZAP1wkSdieSsT1QDq3EmvDyBN_p7mJI"
+            },
+            {
+              "name": "Authorization",
+              "value": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxoeWJkZ2hpdWFmY3N2eXR4aGRwIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3Mjk4MDk0MSwiZXhwIjoyMDg4NTU2OTQxfQ.Pc4APIr9i93fZAP1wkSdieSsT1QDq3EmvDyBN_p7mJI"
+            }
+          ]
+        }
+      },
+      "alwaysOutputData": true,
+      "continueOnFail": true,
+      "id": "get-history",
+      "name": "Buscar Histórico",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1600,
+        1040
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const state = $('Verificar Estado do Usuário').first().json;\nconst history = $input.all().map(h => h.json).filter(h => h.role).reverse();\n\nconst historyText = history.length > 0 \n  ? history.map(h => `${h.role === 'user' ? 'Usuário' : 'Bot'}: ${h.content}`).join('\\n')\n  : 'Nenhum histórico anterior.';\n\nreturn [{ json: { ...state, chatHistory: historyText } }];"
+      },
+      "id": "merge-history",
+      "name": "Unir Histórico",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1400,
+        1040
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://lhybdghiuafcsvytxhdp.supabase.co/rest/v1/chat_history",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxoeWJkZ2hpdWFmY3N2eXR4aGRwIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3Mjk4MDk0MSwiZXhwIjoyMDg4NTU2OTQxfQ.Pc4APIr9i93fZAP1wkSdieSsT1QDq3EmvDyBN_p7mJI"
+            },
+            {
+              "name": "Authorization",
+              "value": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxoeWJkZ2hpdWFmY3N2eXR4aGRwIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3Mjk4MDk0MSwiZXhwIjoyMDg4NTU2OTQxfQ.Pc4APIr9i93fZAP1wkSdieSsT1QDq3EmvDyBN_p7mJI"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "user_id",
+              "value": "={{ $json.userId }}"
+            },
+            {
+              "name": "role",
+              "value": "user"
+            },
+            {
+              "name": "content",
+              "value": "={{ $json.messageText }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "continueOnFail": true,
+      "id": "save-user-msg",
+      "name": "Salvar Msg Usuário",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1200,
+        1040
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.routeTo }}",
+                    "rightValue": "registration",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.routeTo }}",
+                    "rightValue": "photo",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.routeTo }}",
+                    "rightValue": "intent",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "id": "b0f844dc-33a4-4db2-a9c8-2c11b3b6afc2",
+      "name": "Roteador Principal",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        -1000,
+        1040
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Lógica de cadastro por etapas\nconst msg = $('Extrair Dados da Mensagem').first().json;\nconst state = $('Verificar Estado do Usuário').first().json;\nconst input = $input.first().json;\n\nconst step = state.registrationStep || 'start';\nconst message = msg.messageText?.trim() || '';\nconst telegramId = msg.telegramId;\nconst chatId = msg.chatId;\nconst firstName = msg.firstName;\n\nlet response = '';\nlet nextStep = step;\nlet updateData = {};\nlet shouldUpdate = false;\n\nswitch (step) {\n  case 'start':\n    response = `Olá, ${firstName}! 👋 Bem-vindo ao *MercadoBot*! 🛒\\n\\nVou precisar de alguns dados.\\n\\n📝 Qual é o seu *nome completo*?`;\n    nextStep = 'waiting_name';\n    shouldUpdate = true;\n    updateData = { registration_step: 'waiting_name' };\n    break;\n  case 'waiting_name':\n    response = `Obrigado, *${message}*! 😊\\n\\n🔢 Agora informe seu *CPF* (apenas números):`;\n    nextStep = 'waiting_cpf';\n    shouldUpdate = true;\n    updateData = { full_name: message, registration_step: 'waiting_cpf' };\n    break;\n  case 'waiting_cpf':\n    response = '📅 Ótimo! Agora informe sua *data de nascimento* (DD/MM/AAAA):';\n    nextStep = 'waiting_birthdate';\n    shouldUpdate = true;\n    updateData = { cpf: message.replace(/\\D/g,''), registration_step: 'waiting_birthdate' };\n    break;\n  case 'waiting_birthdate':\n    response = `✅ *Cadastro concluído!* 🎉\\n\\nJá pode me perguntar preços, comparar mercados ou enviar fotos de notas!`;\n    nextStep = 'completed';\n    shouldUpdate = true;\n    updateData = { registration_step: 'completed', is_registered: true };\n    break;\n}\n\nreturn [{ json: { ...msg, ...state, response, nextStep, updateData, shouldUpdate } }];"
+      },
+      "id": "0d69fd92-d214-43bc-9056-f036649b06c3",
+      "name": "Lógica de Cadastro",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -800,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {},
+          "conditions": [
+            {
+              "leftValue": "={{ $json.isNewUser }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "is-new-user-reg",
+      "name": "É Novo Usuário Reg?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -600,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://lhybdghiuafcsvytxhdp.supabase.co/rest/v1/users",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxoeWJkZ2hpdWFmY3N2eXR4aGRwIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3Mjk4MDk0MSwiZXhwIjoyMDg4NTU2OTQxfQ.Pc4APIr9i93fZAP1wkSdieSsT1QDq3EmvDyBN_p7mJI"
+            },
+            {
+              "name": "Authorization",
+              "value": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxoeWJkZ2hpdWFmY3N2eXR4aGRwIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3Mjk4MDk0MSwiZXhwIjoyMDg4NTU2OTQxfQ.Pc4APIr9i93fZAP1wkSdieSsT1QDq3EmvDyBN_p7mJI"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Prefer",
+              "value": "resolution=merge-duplicates"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "telegram_id",
+              "value": "={{ $('Extrair Dados da Mensagem').first().json.telegramId }}"
+            },
+            {
+              "name": "registration_step",
+              "value": "={{ $json.nextStep }}"
+            }
+          ]
+        }
+      },
+      "alwaysOutputData": true,
+      "continueOnFail": true,
+      "id": "create-user",
+      "name": "Criar Usuário Base",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -400,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://lhybdghiuafcsvytxhdp.supabase.co/rest/v1/users?telegram_id=eq.{{ $('Extrair Dados da Mensagem').first().json.telegramId }}",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxoeWJkZ2hpdWFmY3N2eXR4aGRwIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3Mjk4MDk0MSwiZXhwIjoyMDg4NTU2OTQxfQ.Pc4APIr9i93fZAP1wkSdieSsT1QDq3EmvDyBN_p7mJI"
+            },
+            {
+              "name": "Authorization",
+              "value": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxoeWJkZ2hpdWFmY3N2eXR4aGRwIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3Mjk4MDk0MSwiZXhwIjoyMDg4NTU2OTQxfQ.Pc4APIr9i93fZAP1wkSdieSsT1QDq3EmvDyBN_p7mJI"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "body",
+              "value": "={{ JSON.stringify($json.updateData) }}"
+            }
+          ]
+        }
+      },
+      "id": "update-user",
+      "name": "Atualizar Usuário",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -400,
+        900
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=AIzaSyCp03KjuztVAWl-0mHWUiR7ge13WmI9Hx4",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "body",
+              "value": "={{ JSON.stringify({ contents: [{ parts: [{ text: `Você é um assistente de supermercado. Analise a mensagem E O HISTÓRICO e retorne APENAS um JSON.\\n\\nIntenções: price_history, find_item, nearby_markets, price_comparison, points_balance, greeting, help, unknown\\n\\nHistórico:\\n${$json.chatHistory}\\n\\nNova Mensagem: ${$json.messageText}\\n\\nFormato: {\\\"intent\\\": \\\"<intent>\\\", \\\"entities\\\": {\\\"product\\\": \\\"<produto>\\\", \\\"market\\\": \\\"<mercado>\\\", \\\"cep\\\": \\\"<cep>\\\"}}` }] }] }) }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "340c35d9-1b2a-448d-84a2-a2d612ca594f",
+      "name": "Gemini - Identificar Intenção",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -800,
+        1040
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const gemini = $input.first().json;\nconst raw = gemini.candidates[0].content.parts[0].text.replace(/```json/g,'').replace(/```/g,'').trim();\nconst intentData = JSON.parse(raw);\nconst state = $('Verificar Estado do Usuário').first().json;\nreturn [{ json: { ...state, ...intentData } }];"
+      },
+      "id": "c4aa6e3b-c504-43e5-8261-ced5c282098e",
+      "name": "Parse Intenção",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -600,
+        1040
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.intent }}",
+                    "rightValue": "price_history",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.intent }}",
+                    "rightValue": "find_item",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.intent }}",
+                    "rightValue": "nearby_markets",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.intent }}",
+                    "rightValue": "price_comparison",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.intent }}",
+                    "rightValue": "points_balance",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.intent }}",
+                    "rightValue": "greeting",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  },
+                  {
+                    "leftValue": "={{ $json.intent }}",
+                    "rightValue": "help",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "id": "intent-router",
+      "name": "Roteador de Intenções",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        -400,
+        1040
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://lhybdghiuafcsvytxhdp.supabase.co/rest/v1/purchase_items",
+        "authentication": "none",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "select",
+              "value": "unit_price,total_price,quantity,created_at,products(name),purchases!inner(purchase_date,user_id,markets(name,city))"
+            },
+            {
+              "name": "purchases.user_id",
+              "value": "=eq.{{ $json.userId }}"
+            },
+            {
+              "name": "products.name_normalized",
+              "value": "=ilike.*{{ $json.entities?.product?.toLowerCase() || \"\" }}*"
+            },
+            {
+              "name": "limit",
+              "value": "5"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxoeWJkZ2hpdWFmY3N2eXR4aGRwIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3Mjk4MDk0MSwiZXhwIjoyMDg4NTU2OTQxfQ.Pc4APIr9i93fZAP1wkSdieSsT1QDq3EmvDyBN_p7mJI"
+            },
+            {
+              "name": "Authorization",
+              "value": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxoeWJkZ2hpdWFmY3N2eXR4aGRwIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3Mjk4MDk0MSwiZXhwIjoyMDg4NTU2OTQxfQ.Pc4APIr9i93fZAP1wkSdieSsT1QDq3EmvDyBN_p7mJI"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true,
+      "id": "db-price-history",
+      "name": "Buscar DB Histórico",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -200,
+        900
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://lhybdghiuafcsvytxhdp.supabase.co/rest/v1/price_records",
+        "authentication": "none",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "select",
+              "value": "price,recorded_at,markets(name,city,address),products(name)"
+            },
+            {
+              "name": "products.name_normalized",
+              "value": "=ilike.*{{ $json.entities?.product?.toLowerCase() || \"\" }}*"
+            },
+            {
+              "name": "limit",
+              "value": "5"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxoeWJkZ2hpdWFmY3N2eXR4aGRwIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3Mjk4MDk0MSwiZXhwIjoyMDg4NTU2OTQxfQ.Pc4APIr9i93fZAP1wkSdieSsT1QDq3EmvDyBN_p7mJI"
+            },
+            {
+              "name": "Authorization",
+              "value": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxoeWJkZ2hpdWFmY3N2eXR4aGRwIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3Mjk4MDk0MSwiZXhwIjoyMDg4NTU2OTQxfQ.Pc4APIr9i93fZAP1wkSdieSsT1QDq3EmvDyBN_p7mJI"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true,
+      "id": "db-find-item",
+      "name": "Buscar DB Onde Tem",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -200,
+        1000
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://lhybdghiuafcsvytxhdp.supabase.co/rest/v1/markets",
+        "authentication": "none",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "cep",
+              "value": "=ilike.{{ $json.entities?.cep || \"\" }}*"
+            },
+            {
+              "name": "limit",
+              "value": "5"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxoeWJkZ2hpdWFmY3N2eXR4aGRwIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3Mjk4MDk0MSwiZXhwIjoyMDg4NTU2OTQxfQ.Pc4APIr9i93fZAP1wkSdieSsT1QDq3EmvDyBN_p7mJI"
+            },
+            {
+              "name": "Authorization",
+              "value": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxoeWJkZ2hpdWFmY3N2eXR4aGRwIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3Mjk4MDk0MSwiZXhwIjoyMDg4NTU2OTQxfQ.Pc4APIr9i93fZAP1wkSdieSsT1QDq3EmvDyBN_p7mJI"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true,
+      "id": "db-nearby-markets",
+      "name": "Buscar DB Mercados",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -200,
+        1100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $('Parse Intenção').first().json;\nconst points = data.userPoints || 0;\nconst response = `🎯 Seu saldo é de *${points} pontos*!\\n\\nCada 100 pontos valem R$ 1,00 em cashback. Continue enviando notas!`;\nreturn [{ json: { response, chatId: data.chatId } }];"
+      },
+      "id": "points-logic",
+      "name": "Lógica de Pontos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -200,
+        1300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $('Parse Intenção').first().json;\nconst name = data.userName || 'usuário';\nconst response = `Olá, ${name}! 👋\\n\\nSou o *MercadoBot*! Como posso ajudar hoje?\\n• _Quanto paguei no leite?_\\n• _Onde tem arroz barato?_\\n• _Meus pontos_`;\nreturn [{ json: { response, chatId: data.chatId } }];"
+      },
+      "id": "help-logic",
+      "name": "Lógica de Ajuda",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -200,
+        1400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const dbData = $input.all().map(i => i.json);\nconst intentData = $('Parse Intenção').first().json;\n\nconst prompt = `Você é o MercadoBot. Responda amigavelmente usando os dados encontrados.\\n\\nHistórico de Conversa:\\n${intentData.chatHistory}\\n\\nDados do Banco:\\n${JSON.stringify(dbData)}\\n\\nUsuário disse: ${intentData.messageText}\\n\\nResponda diretamente ao usuário.`;\n\nreturn [{ json: { ...intentData, finalPrompt: prompt } }];"
+      },
+      "id": "prep-final-gemini",
+      "name": "Preparar Final Gemini",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        100,
+        1040
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=AIzaSyCp03KjuztVAWl-0mHWUiR7ge13WmI9Hx4",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "body",
+              "value": "={{ JSON.stringify({ contents: [{ parts: [{ text: $json.finalPrompt }] }] }) }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "final-gemini-chat",
+      "name": "Gemini Final Response",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        300,
+        1040
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const gemini = $input.first().json;\nconst response = gemini.candidates[0].content.parts[0].text;\nconst state = $('Preparar Final Gemini').first().json;\nreturn [{ json: { ...state, response } }];"
+      },
+      "id": "parse-final",
+      "name": "Parse Resposta Final",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        1040
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Extrair Dados da Mensagem').first().json.chatId }}",
+        "text": "={{ $json.response || $('Lógica de Cadastro').first().json.response }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "381f7abe-671c-41fa-b112-8e0207a5b648",
+      "name": "Enviar Resposta Final",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        700,
+        1040
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "WWTn07M02D17K4uM",
+          "name": "Telgram Bot MercadoChat"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://lhybdghiuafcsvytxhdp.supabase.co/rest/v1/chat_history",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxoeWJkZ2hpdWFmY3N2eXR4aGRwIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3Mjk4MDk0MSwiZXhwIjoyMDg4NTU2OTQxfQ.Pc4APIr9i93fZAP1wkSdieSsT1QDq3EmvDyBN_p7mJI"
+            },
+            {
+              "name": "Authorization",
+              "value": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxoeWJkZ2hpdWFmY3N2eXR4aGRwIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3Mjk4MDk0MSwiZXhwIjoyMDg4NTU2OTQxfQ.Pc4APIr9i93fZAP1wkSdieSsT1QDq3EmvDyBN_p7mJI"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "user_id",
+              "value": "={{ $('Verificar Estado do Usuário').first().json.userId }}"
+            },
+            {
+              "name": "role",
+              "value": "assistant"
+            },
+            {
+              "name": "content",
+              "value": "={{ $('Lógica de Cadastro').first().json.response || $('Parse Resposta Final').first().json.response }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "continueOnFail": true,
+      "id": "save-bot-msg",
+      "name": "Salvar Resposta Bot",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        900,
+        1040
+      ]
+    }
+  ],
+  "connections": {
+    "Interval Trigger": {
+      "main": [
+        [
+          {
+            "node": "Buscar Novas Mensagens",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar Novas Mensagens": {
+      "main": [
+        [
+          {
+            "node": "Deduplicador e Filtro",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deduplicador e Filtro": {
+      "main": [
+        [
+          {
+            "node": "Extrair Dados da Mensagem",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extrair Dados da Mensagem": {
+      "main": [
+        [
+          {
+            "node": "Verificar Usuário no Supabase",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verificar Usuário no Supabase": {
+      "main": [
+        [
+          {
+            "node": "Verificar Estado do Usuário",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verificar Estado do Usuário": {
+      "main": [
+        [
+          {
+            "node": "Buscar Histórico",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar Histórico": {
+      "main": [
+        [
+          {
+            "node": "Unir Histórico",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unir Histórico": {
+      "main": [
+        [
+          {
+            "node": "Salvar Msg Usuário",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Salvar Msg Usuário": {
+      "main": [
+        [
+          {
+            "node": "Roteador Principal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Roteador Principal": {
+      "main": [
+        [
+          {
+            "node": "Lógica de Cadastro",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        null,
+        [
+          {
+            "node": "Gemini - Identificar Intenção",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lógica de Cadastro": {
+      "main": [
+        [
+          {
+            "node": "É Novo Usuário Reg?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "É Novo Usuário Reg?": {
+      "main": [
+        [
+          {
+            "node": "Criar Usuário Base",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Atualizar Usuário",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Criar Usuário Base": {
+      "main": [
+        [
+          {
+            "node": "Enviar Resposta Final",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Atualizar Usuário": {
+      "main": [
+        [
+          {
+            "node": "Enviar Resposta Final",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini - Identificar Intenção": {
+      "main": [
+        [
+          {
+            "node": "Parse Intenção",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Intenção": {
+      "main": [
+        [
+          {
+            "node": "Roteador de Intenções",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Roteador de Intenções": {
+      "main": [
+        [
+          {
+            "node": "db-price-history",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "db-find-item",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "db-nearby-markets",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "db-price-history",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "points-logic",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "help-logic",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "db-price-history": {
+      "main": [
+        [
+          {
+            "node": "prep-final-gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "db-find-item": {
+      "main": [
+        [
+          {
+            "node": "prep-final-gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "db-nearby-markets": {
+      "main": [
+        [
+          {
+            "node": "prep-final-gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "points-logic": {
+      "main": [
+        [
+          {
+            "node": "Enviar Resposta Final",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "help-logic": {
+      "main": [
+        [
+          {
+            "node": "Enviar Resposta Final",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "prep-final-gemini": {
+      "main": [
+        [
+          {
+            "node": "final-gemini-chat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "final-gemini-chat": {
+      "main": [
+        [
+          {
+            "node": "parse-final",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "parse-final": {
+      "main": [
+        [
+          {
+            "node": "Enviar Resposta Final",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar Resposta Final": {
+      "main": [
+        [
+          {
+            "node": "save-bot-msg",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

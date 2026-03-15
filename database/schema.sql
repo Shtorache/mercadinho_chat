@@ -144,9 +144,22 @@ INSERT INTO points_config (key, value, description) VALUES
 ON CONFLICT (key) DO NOTHING;
 
 -- ============================================================
+-- TABELA: chat_history
+-- Histórico de conversas para memória da IA
+-- ============================================================
+CREATE TABLE IF NOT EXISTS chat_history (
+    id              UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
+    user_id         UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    role            TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+    content         TEXT NOT NULL,
+    created_at      TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- ============================================================
 -- ÍNDICES para performance
 -- ============================================================
 CREATE INDEX IF NOT EXISTS idx_users_telegram_id ON users(telegram_id);
+CREATE INDEX IF NOT EXISTS idx_chat_history_user ON chat_history(user_id, created_at ASC);
 CREATE INDEX IF NOT EXISTS idx_price_records_product ON price_records(product_id, recorded_at DESC);
 CREATE INDEX IF NOT EXISTS idx_price_records_market ON price_records(market_id);
 CREATE INDEX IF NOT EXISTS idx_purchases_user ON purchases(user_id, purchase_date DESC);
@@ -187,12 +200,14 @@ ALTER TABLE users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE purchases ENABLE ROW LEVEL SECURITY;
 ALTER TABLE purchase_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE points_history ENABLE ROW LEVEL SECURITY;
+ALTER TABLE chat_history ENABLE ROW LEVEL SECURITY;
 
 -- Policy: service_role tem acesso total (N8N vai usar a service_role key)
 CREATE POLICY "service_role_all" ON users FOR ALL TO service_role USING (true);
 CREATE POLICY "service_role_all" ON purchases FOR ALL TO service_role USING (true);
 CREATE POLICY "service_role_all" ON purchase_items FOR ALL TO service_role USING (true);
 CREATE POLICY "service_role_all" ON points_history FOR ALL TO service_role USING (true);
+CREATE POLICY "service_role_all" ON chat_history FOR ALL TO service_role USING (true);
 CREATE POLICY "service_role_all" ON markets FOR ALL TO service_role USING (true);
 CREATE POLICY "service_role_all" ON products FOR ALL TO service_role USING (true);
 CREATE POLICY "service_role_all" ON price_records FOR ALL TO service_role USING (true);
