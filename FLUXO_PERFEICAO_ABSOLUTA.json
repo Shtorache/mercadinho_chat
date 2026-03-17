@@ -2,71 +2,6 @@
   "nodes": [
     {
       "parameters": {
-        "interval": 60,
-        "unit": "seconds"
-      },
-      "id": "Interval Trigger",
-      "name": "Interval Trigger",
-      "type": "n8n-nodes-base.interval",
-      "typeVersion": 1,
-      "position": [
-        -2800,
-        1040
-      ]
-    },
-    {
-      "parameters": {
-        "method": "GET",
-        "url": "=https://api.telegram.org/bot8733282592:AAF7232MFeMdRcV6HyHUeKvyTKe71cv8oNw/getUpdates",
-        "authentication": "none",
-        "sendQuery": true,
-        "queryParameters": {
-          "parameters": [
-            {
-              "name": "limit",
-              "value": "100"
-            },
-            {
-              "name": "allowed_updates",
-              "value": "[\"message\", \"edited_message\", \"callback_query\"]"
-            }
-          ]
-        },
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "Content-Type",
-              "value": "application/json"
-            }
-          ]
-        },
-        "options": {}
-      },
-      "id": "telegram-getter",
-      "name": "Buscar Novas Mensagens",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        -2600,
-        1040
-      ]
-    },
-    {
-      "parameters": {
-        "jsCode": "// Garante que nao processamos a mesma mensagem duas vezes\nconst staticData = $getWorkflowStaticData('global');\nconst lastUpdateId = staticData.lastUpdateId || 0;\nconst response = $input.first().json;\nconst updates = response.result || [];\n\nconst newUpdates = updates.filter(u => u && u.update_id > lastUpdateId);\n\nif (newUpdates.length > 0) {\n  const maxId = Math.max(...newUpdates.map(u => u.update_id));\n  staticData.lastUpdateId = maxId;\n}\n\nreturn newUpdates.map(u => ({\n  json: {\n    message: u.message || u.edited_message || u.callback_query?.message\n  }\n}));"
-      },
-      "id": "deduplicator",
-      "name": "Deduplicador e Filtro",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        -2400,
-        1040
-      ]
-    },
-    {
-      "parameters": {
         "jsCode": "const message = $input.first().json.message;\nconst telegramId = message?.from?.id || message?.chat?.id;\nconst username = message?.from?.username || null;\nconst firstName = message?.from?.first_name || 'usuário';\nconst messageText = message?.text || '';\nconst hasPhoto = !!(message?.photo);\nconst chatId = message?.chat?.id || telegramId;\nconst messageId = message?.message_id;\n\nlet photoFileId = null;\nif (hasPhoto) {\n  const photos = message.photo;\n  photoFileId = photos[photos.length - 1].file_id;\n}\n\nreturn [{\n  json: {\n    telegramId,\n    username,\n    firstName,\n    messageText,\n    hasPhoto,\n    photoFileId,\n    chatId,\n    messageId\n  }\n}];"
       },
       "id": "5cdacf30-a15a-4547-9fe1-992941c3531d",
@@ -81,7 +16,7 @@
     {
       "parameters": {
         "method": "GET",
-        "url": "=https://lhybdghiuafcsvytxhdp.supabase.co/rest/v1/users",
+        "url": "=https://hdirargvqlludkhqzieq.supabase.co/rest/v1/users",
         "authentication": "none",
         "sendQuery": true,
         "queryParameters": {
@@ -101,11 +36,11 @@
           "parameters": [
             {
               "name": "apikey",
-              "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxoeWJkZ2hpdWFmY3N2eXR4aGRwIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3Mjk4MDk0MSwiZXhwIjoyMDg4NTU2OTQxfQ.Pc4APIr9i93fZAP1wkSdieSsT1QDq3EmvDyBN_p7mJI"
+              "value": "COLE_SUA_CHAVE_SUPABASE_AQUI"
             },
             {
               "name": "Authorization",
-              "value": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxoeWJkZ2hpdWFmY3N2eXR4aGRwIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3Mjk4MDk0MSwiZXhwIjoyMDg4NTU2OTQxfQ.Pc4APIr9i93fZAP1wkSdieSsT1QDq3EmvDyBN_p7mJI"
+              "value": "Bearer COLE_SUA_CHAVE_SUPABASE_AQUI"
             }
           ]
         }
@@ -122,7 +57,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const msg = $('Extrair Dados da Mensagem').first().json;\nconst users = $input.first().json;\nconst user = Array.isArray(users) && users.length > 0 ? users[0] : null;\n\n// Fallback UUID para evitar erro de sintaxe no Supabase quando o user nao existe\nconst dummyUUID = '00000000-0000-0000-0000-000000000000';\n\nlet routeTo = 'intent';\nlet context = {\n  isNewUser: !user,\n  isRegistered: user?.is_registered || false,\n  registrationStep: user?.registration_step || 'start',\n  userId: user?.id || dummyUUID,\n  userPoints: user?.points || 0,\n  userName: user?.full_name || msg.firstName\n};\n\nif (!user || !user.is_registered) {\n  routeTo = 'registration';\n} else if (msg.hasPhoto) {\n  routeTo = 'photo';\n} else {\n  routeTo = 'intent';\n}\n\nreturn [{ json: { ...msg, ...context, routeTo } }];"
+        "jsCode": "const msg = $('Extrair Dados da Mensagem').first().json;\nconst inputJson = $input.first().json;\n\nlet user = null;\nif (inputJson && inputJson.id) {\n    user = inputJson;\n} else if (Array.isArray(inputJson) && inputJson.length > 0 && inputJson[0].id) {\n    user = inputJson[0];\n}\n\nconst dummyUUID = '00000000-0000-0000-0000-000000000000';\n\nlet routeTo = 'intent';\nlet context = {\n  isNewUser: !user,\n  isRegistered: user?.is_registered || false,\n  registrationStep: user?.registration_step || 'start',\n  userId: user?.id || dummyUUID,\n  userPoints: user?.points || 0,\n  userName: user?.full_name || msg.firstName\n};\n\nif (!user || !user.is_registered) {\n  routeTo = 'registration';\n} else if (msg.hasPhoto) {\n  routeTo = 'photo';\n} else {\n  routeTo = 'intent';\n}\n\nreturn [{ json: { ...msg, ...context, routeTo } }];"
       },
       "id": "980a14b6-4d57-4e0c-88d3-bf0e9e8aae1e",
       "name": "Verificar Estado do Usuário",
@@ -136,7 +71,7 @@
     {
       "parameters": {
         "method": "GET",
-        "url": "=https://lhybdghiuafcsvytxhdp.supabase.co/rest/v1/chat_history",
+        "url": "=https://hdirargvqlludkhqzieq.supabase.co/rest/v1/chat_history",
         "authentication": "none",
         "sendQuery": true,
         "queryParameters": {
@@ -164,11 +99,11 @@
           "parameters": [
             {
               "name": "apikey",
-              "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxoeWJkZ2hpdWFmY3N2eXR4aGRwIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3Mjk4MDk0MSwiZXhwIjoyMDg4NTU2OTQxfQ.Pc4APIr9i93fZAP1wkSdieSsT1QDq3EmvDyBN_p7mJI"
+              "value": "COLE_SUA_CHAVE_SUPABASE_AQUI"
             },
             {
               "name": "Authorization",
-              "value": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxoeWJkZ2hpdWFmY3N2eXR4aGRwIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3Mjk4MDk0MSwiZXhwIjoyMDg4NTU2OTQxfQ.Pc4APIr9i93fZAP1wkSdieSsT1QDq3EmvDyBN_p7mJI"
+              "value": "Bearer COLE_SUA_CHAVE_SUPABASE_AQUI"
             }
           ]
         }
@@ -200,18 +135,18 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "=https://lhybdghiuafcsvytxhdp.supabase.co/rest/v1/chat_history",
+        "url": "={{ $json.userId === \"00000000-0000-0000-0000-000000000000\" ? \"https://hdirargvqlludkhqzieq.supabase.co/rest/v1/health\" : \"https://hdirargvqlludkhqzieq.supabase.co/rest/v1/chat_history\" }}",
         "authentication": "none",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
             {
               "name": "apikey",
-              "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxoeWJkZ2hpdWFmY3N2eXR4aGRwIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3Mjk4MDk0MSwiZXhwIjoyMDg4NTU2OTQxfQ.Pc4APIr9i93fZAP1wkSdieSsT1QDq3EmvDyBN_p7mJI"
+              "value": "COLE_SUA_CHAVE_SUPABASE_AQUI"
             },
             {
               "name": "Authorization",
-              "value": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxoeWJkZ2hpdWFmY3N2eXR4aGRwIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3Mjk4MDk0MSwiZXhwIjoyMDg4NTU2OTQxfQ.Pc4APIr9i93fZAP1wkSdieSsT1QDq3EmvDyBN_p7mJI"
+              "value": "Bearer COLE_SUA_CHAVE_SUPABASE_AQUI"
             },
             {
               "name": "Content-Type",
@@ -348,18 +283,18 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "=https://lhybdghiuafcsvytxhdp.supabase.co/rest/v1/users",
+        "url": "https://hdirargvqlludkhqzieq.supabase.co/rest/v1/users?on_conflict=telegram_id",
         "authentication": "none",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
             {
               "name": "apikey",
-              "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxoeWJkZ2hpdWFmY3N2eXR4aGRwIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3Mjk4MDk0MSwiZXhwIjoyMDg4NTU2OTQxfQ.Pc4APIr9i93fZAP1wkSdieSsT1QDq3EmvDyBN_p7mJI"
+              "value": "COLE_SUA_CHAVE_SUPABASE_AQUI"
             },
             {
               "name": "Authorization",
-              "value": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxoeWJkZ2hpdWFmY3N2eXR4aGRwIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3Mjk4MDk0MSwiZXhwIjoyMDg4NTU2OTQxfQ.Pc4APIr9i93fZAP1wkSdieSsT1QDq3EmvDyBN_p7mJI"
+              "value": "Bearer COLE_SUA_CHAVE_SUPABASE_AQUI"
             },
             {
               "name": "Content-Type",
@@ -399,18 +334,18 @@
     {
       "parameters": {
         "method": "PATCH",
-        "url": "=https://lhybdghiuafcsvytxhdp.supabase.co/rest/v1/users?telegram_id=eq.{{ $('Extrair Dados da Mensagem').first().json.telegramId }}",
+        "url": "=https://hdirargvqlludkhqzieq.supabase.co/rest/v1/users?telegram_id=eq.{{ $('Extrair Dados da Mensagem').first().json.telegramId }}",
         "authentication": "none",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
             {
               "name": "apikey",
-              "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxoeWJkZ2hpdWFmY3N2eXR4aGRwIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3Mjk4MDk0MSwiZXhwIjoyMDg4NTU2OTQxfQ.Pc4APIr9i93fZAP1wkSdieSsT1QDq3EmvDyBN_p7mJI"
+              "value": "COLE_SUA_CHAVE_SUPABASE_AQUI"
             },
             {
               "name": "Authorization",
-              "value": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxoeWJkZ2hpdWFmY3N2eXR4aGRwIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3Mjk4MDk0MSwiZXhwIjoyMDg4NTU2OTQxfQ.Pc4APIr9i93fZAP1wkSdieSsT1QDq3EmvDyBN_p7mJI"
+              "value": "Bearer COLE_SUA_CHAVE_SUPABASE_AQUI"
             },
             {
               "name": "Content-Type",
@@ -440,7 +375,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "=https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=AIzaSyCp03KjuztVAWl-0mHWUiR7ge13WmI9Hx4",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/COLE_SUA_CHAVE_GEMINI_AQUI",
         "authentication": "none",
         "sendHeaders": true,
         "headerParameters": {
@@ -595,7 +530,7 @@
     {
       "parameters": {
         "method": "GET",
-        "url": "=https://lhybdghiuafcsvytxhdp.supabase.co/rest/v1/purchase_items",
+        "url": "=https://hdirargvqlludkhqzieq.supabase.co/rest/v1/purchase_items",
         "authentication": "none",
         "sendQuery": true,
         "queryParameters": {
@@ -623,11 +558,11 @@
           "parameters": [
             {
               "name": "apikey",
-              "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxoeWJkZ2hpdWFmY3N2eXR4aGRwIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3Mjk4MDk0MSwiZXhwIjoyMDg4NTU2OTQxfQ.Pc4APIr9i93fZAP1wkSdieSsT1QDq3EmvDyBN_p7mJI"
+              "value": "COLE_SUA_CHAVE_SUPABASE_AQUI"
             },
             {
               "name": "Authorization",
-              "value": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxoeWJkZ2hpdWFmY3N2eXR4aGRwIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3Mjk4MDk0MSwiZXhwIjoyMDg4NTU2OTQxfQ.Pc4APIr9i93fZAP1wkSdieSsT1QDq3EmvDyBN_p7mJI"
+              "value": "Bearer COLE_SUA_CHAVE_SUPABASE_AQUI"
             }
           ]
         },
@@ -646,7 +581,7 @@
     {
       "parameters": {
         "method": "GET",
-        "url": "=https://lhybdghiuafcsvytxhdp.supabase.co/rest/v1/price_records",
+        "url": "=https://hdirargvqlludkhqzieq.supabase.co/rest/v1/price_records",
         "authentication": "none",
         "sendQuery": true,
         "queryParameters": {
@@ -670,11 +605,11 @@
           "parameters": [
             {
               "name": "apikey",
-              "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxoeWJkZ2hpdWFmY3N2eXR4aGRwIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3Mjk4MDk0MSwiZXhwIjoyMDg4NTU2OTQxfQ.Pc4APIr9i93fZAP1wkSdieSsT1QDq3EmvDyBN_p7mJI"
+              "value": "COLE_SUA_CHAVE_SUPABASE_AQUI"
             },
             {
               "name": "Authorization",
-              "value": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxoeWJkZ2hpdWFmY3N2eXR4aGRwIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3Mjk4MDk0MSwiZXhwIjoyMDg4NTU2OTQxfQ.Pc4APIr9i93fZAP1wkSdieSsT1QDq3EmvDyBN_p7mJI"
+              "value": "Bearer COLE_SUA_CHAVE_SUPABASE_AQUI"
             }
           ]
         },
@@ -693,7 +628,7 @@
     {
       "parameters": {
         "method": "GET",
-        "url": "=https://lhybdghiuafcsvytxhdp.supabase.co/rest/v1/markets",
+        "url": "=https://hdirargvqlludkhqzieq.supabase.co/rest/v1/markets",
         "authentication": "none",
         "sendQuery": true,
         "queryParameters": {
@@ -713,11 +648,11 @@
           "parameters": [
             {
               "name": "apikey",
-              "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxoeWJkZ2hpdWFmY3N2eXR4aGRwIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3Mjk4MDk0MSwiZXhwIjoyMDg4NTU2OTQxfQ.Pc4APIr9i93fZAP1wkSdieSsT1QDq3EmvDyBN_p7mJI"
+              "value": "COLE_SUA_CHAVE_SUPABASE_AQUI"
             },
             {
               "name": "Authorization",
-              "value": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxoeWJkZ2hpdWFmY3N2eXR4aGRwIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3Mjk4MDk0MSwiZXhwIjoyMDg4NTU2OTQxfQ.Pc4APIr9i93fZAP1wkSdieSsT1QDq3EmvDyBN_p7mJI"
+              "value": "Bearer COLE_SUA_CHAVE_SUPABASE_AQUI"
             }
           ]
         },
@@ -775,7 +710,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "=https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=AIzaSyCp03KjuztVAWl-0mHWUiR7ge13WmI9Hx4",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/COLE_SUA_CHAVE_GEMINI_AQUI",
         "authentication": "none",
         "sendHeaders": true,
         "headerParameters": {
@@ -845,18 +780,18 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "=https://lhybdghiuafcsvytxhdp.supabase.co/rest/v1/chat_history",
+        "url": "=https://hdirargvqlludkhqzieq.supabase.co/rest/v1/chat_history",
         "authentication": "none",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
             {
               "name": "apikey",
-              "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxoeWJkZ2hpdWFmY3N2eXR4aGRwIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3Mjk4MDk0MSwiZXhwIjoyMDg4NTU2OTQxfQ.Pc4APIr9i93fZAP1wkSdieSsT1QDq3EmvDyBN_p7mJI"
+              "value": "COLE_SUA_CHAVE_SUPABASE_AQUI"
             },
             {
               "name": "Authorization",
-              "value": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxoeWJkZ2hpdWFmY3N2eXR4aGRwIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3Mjk4MDk0MSwiZXhwIjoyMDg4NTU2OTQxfQ.Pc4APIr9i93fZAP1wkSdieSsT1QDq3EmvDyBN_p7mJI"
+              "value": "Bearer COLE_SUA_CHAVE_SUPABASE_AQUI"
             },
             {
               "name": "Content-Type",
@@ -892,42 +827,120 @@
         900,
         1040
       ]
+    },
+    {
+      "parameters": {
+        "interval": 3,
+        "unit": "seconds"
+      },
+      "id": "trigger-interval",
+      "name": "Interval Trigger",
+      "type": "n8n-nodes-base.interval",
+      "typeVersion": 1,
+      "position": [
+        -3000,
+        1040
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.telegram.org/bot8659967024:AAH1EkpMtwdfExY9DSb5xTbGnFTpx55XhFA/getUpdates",
+        "authentication": "none",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "limit",
+              "value": "100"
+            },
+            {
+              "name": "allowed_updates",
+              "value": "[\"message\", \"edited_message\", \"callback_query\"]"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "get-updates",
+      "name": "Buscar Novas Mensagens",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -2800,
+        1040
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const response = $input.first().json;\nconst updates = response.result || [];\nif (updates.length === 0) return [];\nconst maxId = Math.max(...updates.map(u => u.update_id));\n// Passamos adiante o maxId e os updates\nreturn [{ json: { maxUpdateId: maxId, updates: updates } }];"
+      },
+      "id": "process-queue",
+      "name": "Processar Fila",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2600,
+        1040
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.telegram.org/bot8659967024:AAH1EkpMtwdfExY9DSb5xTbGnFTpx55XhFA/getUpdates?offset={{$json.maxUpdateId + 1}}&limit=1",
+        "authentication": "none",
+        "options": {}
+      },
+      "id": "clear-queue",
+      "name": "Limpar Fila Telegram",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -2400,
+        1040
+      ],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const updates = $('Processar Fila').first().json.updates;\nif (!updates || updates.length === 0) return [];\n\nconst validUpdates = updates.filter(u => u && (u.message || u.edited_message || u.callback_query?.message));\nif (validUpdates.length === 0) return [];\n\nreturn validUpdates.map(u => ({\n  json: {\n    message: u.message || u.edited_message || u.callback_query?.message\n  }\n}));"
+      },
+      "id": "split-messages",
+      "name": "Separar Mensagens",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2200,
+        1040
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {},
+          "conditions": [
+            {
+              "leftValue": "={{ $json.userId }}",
+              "rightValue": "00000000-0000-0000-0000-000000000000",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ]
+        }
+      },
+      "id": "if_msg_filter",
+      "name": "Usuário Existe?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -1400,
+        1040
+      ]
     }
   ],
   "connections": {
-    "Interval Trigger": {
-      "main": [
-        [
-          {
-            "node": "Buscar Novas Mensagens",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Buscar Novas Mensagens": {
-      "main": [
-        [
-          {
-            "node": "Deduplicador e Filtro",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Deduplicador e Filtro": {
-      "main": [
-        [
-          {
-            "node": "Extrair Dados da Mensagem",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "Extrair Dados da Mensagem": {
       "main": [
         [
@@ -976,7 +989,7 @@
       "main": [
         [
           {
-            "node": "Salvar Msg Usuário",
+            "node": "Usuário Existe?",
             "type": "main",
             "index": 0
           }
@@ -1136,7 +1149,7 @@
       "main": [
         [
           {
-            "node": "prep-final-gemini",
+            "node": "Preparar Final Gemini",
             "type": "main",
             "index": 0
           }
@@ -1147,7 +1160,7 @@
       "main": [
         [
           {
-            "node": "prep-final-gemini",
+            "node": "Preparar Final Gemini",
             "type": "main",
             "index": 0
           }
@@ -1158,7 +1171,7 @@
       "main": [
         [
           {
-            "node": "prep-final-gemini",
+            "node": "Preparar Final Gemini",
             "type": "main",
             "index": 0
           }
@@ -1225,6 +1238,134 @@
         [
           {
             "node": "save-bot-msg",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Interval Trigger": {
+      "main": [
+        [
+          {
+            "node": "Buscar Novas Mensagens",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar Novas Mensagens": {
+      "main": [
+        [
+          {
+            "node": "Processar Fila",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Processar Fila": {
+      "main": [
+        [
+          {
+            "node": "Limpar Fila Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Limpar Fila Telegram": {
+      "main": [
+        [
+          {
+            "node": "Separar Mensagens",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Separar Mensagens": {
+      "main": [
+        [
+          {
+            "node": "Extrair Dados da Mensagem",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Usuário Existe?": {
+      "main": [
+        [
+          {
+            "node": "Salvar Msg Usuário",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Roteador Principal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lógica de Pontos": {
+      "main": [
+        [
+          {
+            "node": "Enviar Resposta Final",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lógica de Ajuda": {
+      "main": [
+        [
+          {
+            "node": "Enviar Resposta Final",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar Final Gemini": {
+      "main": [
+        [
+          {
+            "node": "Gemini Final Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Final Response": {
+      "main": [
+        [
+          {
+            "node": "Parse Resposta Final",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Resposta Final": {
+      "main": [
+        [
+          {
+            "node": "Enviar Resposta Final",
             "type": "main",
             "index": 0
           }
